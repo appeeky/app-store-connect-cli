@@ -5,7 +5,7 @@
 A scriptable **CLI + MCP + TypeScript SDK** for the [App Store Connect API](https://developer.apple.com/documentation/appstoreconnectapi).
 
 <p align="center">
-  <img src="./images/hero.jpg" alt="Appeeky — CLI, MCP, and TypeScript SDK for the App Store Connect API" width="100%" />
+  <img src="./images/cover.gif" alt="Animated pixel-art valley: a puffin beside an App Store sign ships version 2.4.0, and the appstore commands report back one by one." width="100%" />
 </p>
 
 Ship iOS, macOS, tvOS and visionOS apps from your terminal, CI or AI agent: versions and metadata, App Review submissions, TestFlight, customer reviews, screenshots, in-app purchases, subscriptions, signing and reports.
