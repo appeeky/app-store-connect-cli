@@ -48,10 +48,12 @@ appstore api GET /v1/apps/1234567890/appClips
 ## Apple Search Ads
 
 ```bash
-appstore --account studio search-ads orgs
-appstore --account studio search-ads call GET '/api/v5/campaigns?limit=1000'
-appstore --account studio search-ads call POST /api/v5/reports/campaigns @report.json
+appstore --account studio search-ads ad-accounts
+appstore --account studio search-ads call POST /v1/campaigns/query '{"pagination":{"offset":0,"pageSize":50}}'
+appstore --account studio search-ads call POST /v1/reports/apps/campaigns/query @report.json
 ```
+
+Calls go to the Apple Ads Platform API (`https://api.ads.apple.com/v1`). `/api/v5/…` paths are refused: Apple turns v5 off on 2027-01-26.
 
 Setup: `appstore accounts search-ads` (see `appstore-accounts`).
 

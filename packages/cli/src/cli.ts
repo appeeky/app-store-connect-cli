@@ -96,7 +96,7 @@ function resolveSkillsDir(): string {
  * The key is parsed (never printed) so a public key fails here, not on first use.
  */
 function searchAdsBlock(
-  o: { clientId?: string; teamId?: string; keyId?: string; privateKeyPath?: string; orgId?: string },
+  o: { clientId?: string; teamId?: string; keyId?: string; privateKeyPath?: string; adAccountId?: string; orgId?: string },
   prefix: string,
 ): SearchAdsAccountConfig {
   const missing = [
@@ -105,7 +105,11 @@ function searchAdsBlock(
     !o.privateKeyPath && `${prefix}private-key-path`,
   ].filter(Boolean);
   if (missing.length) throw new Error(`Apple Search Ads needs ${missing.join(", ")}`);
-  if (o.orgId && !/^\d+$/.test(o.orgId)) throw new Error(`${prefix}org-id must be the numeric org id, got ${o.orgId}`);
+  // --org-id is the v5 name; Apple carried v5 org ids over as ad account ids.
+  const adAccountId = o.adAccountId ?? o.orgId;
+  if (adAccountId && !/^\d+$/.test(adAccountId)) {
+    throw new Error(`${prefix}ad-account-id must be the numeric ad account id, got ${adAccountId}`);
+  }
   const keyPath = resolve(o.privateKeyPath!);
   parseSearchAdsPrivateKey(loadPrivateKey(keyPath), keyPath);
   return {
@@ -113,7 +117,7 @@ function searchAdsBlock(
     teamId: o.teamId || o.clientId!,
     keyId: o.keyId!,
     privateKeyPath: keyPath,
-    ...(o.orgId ? { orgId: o.orgId } : {}),
+    ...(adAccountId ? { adAccountId } : {}),
   };
 }
 
@@ -275,7 +279,8 @@ export function buildProgram(): Command {
     .option("--search-ads-team-id <id>", "Apple Search Ads team id (defaults to the client id)")
     .option("--search-ads-key-id <id>", "Apple Search Ads key id")
     .option("--search-ads-private-key-path <path>", "Apple Search Ads EC private key PEM")
-    .option("--search-ads-org-id <id>", "Apple Search Ads org id")
+    .option("--search-ads-ad-account-id <id>", "Apple Ads ad account id")
+    .option("--search-ads-org-id <id>", "Older name for --search-ads-ad-account-id (v5 org ids are ad account ids)")
     .action(
       (
         id: string,
@@ -290,6 +295,7 @@ export function buildProgram(): Command {
           searchAdsTeamId?: string;
           searchAdsKeyId?: string;
           searchAdsPrivateKeyPath?: string;
+          searchAdsAdAccountId?: string;
           searchAdsOrgId?: string;
         },
       ) => {
@@ -297,13 +303,16 @@ export function buildProgram(): Command {
         const keyId = o.keyId ?? g().keyId;
         const issuerId = o.issuerId ?? g().issuerId;
         if (!keyId) throw new Error("required option '--key-id <id>' not specified");
-        const wantsSearchAds = [o.searchAdsClientId, o.searchAdsTeamId, o.searchAdsKeyId, o.searchAdsPrivateKeyPath, o.searchAdsOrgId].some(Boolean);
+        const wantsSearchAds = [o.searchAdsClientId, o.searchAdsTeamId, o.searchAdsKeyId, o.searchAdsPrivateKeyPath, o.searchAdsAdAccountId, o.searchAdsOrgId].some(
+          Boolean,
+        );
         const searchAds = wantsSearchAds
           ? searchAdsBlock({
               clientId: o.searchAdsClientId,
               teamId: o.searchAdsTeamId,
               keyId: o.searchAdsKeyId,
               privateKeyPath: o.searchAdsPrivateKeyPath,
+              adAccountId: o.searchAdsAdAccountId,
               orgId: o.searchAdsOrgId,
             }, "--search-ads-")
           : undefined;
@@ -326,16 +335,25 @@ export function buildProgram(): Command {
     .command("search-ads")
     .description("Attach an Apple Search Ads API key to an existing account (or drop it with --remove)")
     .argument("<id>", "Account id")
-    .option("--client-id <id>", "Client id from Search Ads → Account Settings → API (SEARCHADS.…)")
+    .option("--client-id <id>", "Client id from Apple Ads → Account Settings → API (SEARCHADS.…)")
     .option("--team-id <id>", "Team id (defaults to the client id)")
     .option("--key-id <id>", "Key id")
     .option("--private-key-path <path>", "EC private key PEM you made for the API user")
-    .option("--org-id <id>", "Organization id; needed when the key reaches more than one org")
+    .option("--ad-account-id <id>", "Ad account id; needed when the key reaches more than one ad account")
+    .option("--org-id <id>", "Older name for --ad-account-id (v5 org ids are ad account ids)")
     .option("--remove", "Remove the Search Ads key from the account", false)
     .action(
       (
         id: string,
-        o: { clientId?: string; teamId?: string; keyId?: string; privateKeyPath?: string; orgId?: string; remove?: boolean },
+        o: {
+          clientId?: string;
+          teamId?: string;
+          keyId?: string;
+          privateKeyPath?: string;
+          adAccountId?: string;
+          orgId?: string;
+          remove?: boolean;
+        },
       ) => {
         const path = defaultConfigPath();
         const config = loadConfig(path);
@@ -348,7 +366,7 @@ export function buildProgram(): Command {
         // --key-id is also a global flag, so commander may hand it to the program.
         const searchAds = searchAdsBlock({ ...o, keyId: o.keyId ?? g().keyId }, "--");
         saveConfig(setSearchAds(config, id, searchAds), path);
-        printJson({ ok: true, account: id, searchAds: true, orgId: searchAds.orgId, configPath: path });
+        printJson({ ok: true, account: id, searchAds: true, adAccountId: searchAds.adAccountId, configPath: path });
       },
     );
 
@@ -468,12 +486,12 @@ export function buildProgram(): Command {
   // ── Apple Search Ads ────────────────────────────────────────────
   const searchAds = program
     .command("search-ads")
-    .description("Apple Search Ads API (v5) with the account's Search Ads key: raw calls and org lookup");
+    .description("Apple Ads Platform API (api.ads.apple.com/v1) with the account's Search Ads key: raw calls and ad account lookup");
 
-  function searchAdsClientFor(orgId?: string): SearchAdsClient {
+  function searchAdsClientFor(adAccountId?: string): SearchAdsClient {
     const opts = g();
     const { credentials } = registryFrom(opts).searchAdsCredentials(opts.account);
-    return new SearchAdsClient(orgId ? { ...credentials, orgId } : credentials);
+    return new SearchAdsClient(credentials, { adAccountId });
   }
 
   /** Print Search Ads errors as {"error": {...}} on stdout with --json, then fail (message on stderr). */
@@ -497,12 +515,13 @@ export function buildProgram(): Command {
 
   searchAds
     .command("call")
-    .description("Send one request, e.g. appstore search-ads call GET '/api/v5/campaigns?limit=1000'")
-    .argument("<method>", "GET, POST, PUT or DELETE")
-    .argument("<path>", "Path under /api/v5, with the query string")
+    .description("Send one Apple Ads Platform API request, e.g. appstore search-ads call POST /v1/campaigns/query '{}'")
+    .argument("<method>", "GET, POST, PUT, PATCH or DELETE")
+    .argument("<path>", "Path under /v1, with the query string (v5 /api/v5 paths are refused)")
     .argument("[jsonBody]", "JSON request body: inline JSON or @file.json")
-    .option("--org-id <id>", "Organization id for X-AP-Context (overrides the account and ASA_ORG_ID)")
-    .action(async (method: string, path: string, jsonBody: string | undefined, o: { orgId?: string }) => {
+    .option("--ad-account-id <id>", "Ad account id for X-AP-Context, sent as-is (overrides the account and ASA_AD_ACCOUNT_ID)")
+    .option("--org-id <id>", "Older name for --ad-account-id")
+    .action(async (method: string, path: string, jsonBody: string | undefined, o: { adAccountId?: string; orgId?: string }) => {
       await withSearchAdsErrors(async () => {
         const opts = g();
         const m = method.toUpperCase();
@@ -513,25 +532,25 @@ export function buildProgram(): Command {
           if (opts.readOnly) throw new Error(`Cannot perform write operation "${m} ${p.split("?")[0]}" in read-only mode`);
           requireConfirm(opts, `${m} ${p.split("?")[0]}`);
         }
-        printJson(await searchAdsClientFor(o.orgId).request(m, p, body));
+        printJson(await searchAdsClientFor(o.adAccountId ?? o.orgId).request(m, p, body));
       });
     });
 
   searchAds
-    .command("orgs")
-    .description("List the organizations (ACLs) the Search Ads key reaches")
+    .command("ad-accounts")
+    .alias("orgs")
+    .description("List the ad accounts the Search Ads key reaches (GET /v1/acls)")
     .action(async () => {
       await withSearchAdsErrors(async () => {
-        const orgs = await searchAdsClientFor().orgs();
-        if (g().json) printJson(orgs);
+        const accounts = await searchAdsClientFor().adAccounts();
+        if (g().json) printJson(accounts);
         else
           printTable(
-            orgs.map((org) => ({
-              orgId: org.orgId,
-              orgName: org.orgName,
-              currency: org.currency,
-              paymentModel: org.paymentModel,
-              roles: org.roleNames?.join(", "),
+            accounts.map((a) => ({
+              adAccountId: a.adAccountId,
+              name: a.name,
+              parentOrgId: a.parentOrgId,
+              roles: a.roles?.join(", "),
             })),
           );
       });

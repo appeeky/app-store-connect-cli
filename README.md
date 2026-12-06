@@ -128,24 +128,26 @@ Attach the key to an account:
 
 ```bash
 appstore accounts search-ads studio --client-id SEARCHADS.… --team-id SEARCHADS.… --key-id … --private-key-path ~/keys/searchads-private-key.pem
-appstore --account studio search-ads orgs        # organizations the key reaches
-appstore accounts search-ads studio --org-id 1234567   # pick one when there are several
+appstore --account studio search-ads ad-accounts        # ad accounts the key reaches
+appstore accounts search-ads studio --ad-account-id 1234567   # pick one when there are several
 appstore accounts search-ads studio --remove
 ```
 
 The command checks that the file is an EC private key. A public key is refused. `accounts list` shows which accounts have Search Ads.
 
-Send any Campaign Management API (v5) request:
+Send any Apple Ads Platform API request (`https://api.ads.apple.com/v1`):
 
 ```bash
-appstore --account studio search-ads call GET '/api/v5/campaigns?limit=1000'
-appstore --account studio search-ads call POST /api/v5/reports/campaigns '{"startTime":"2026-10-01","endTime":"2026-10-31","granularity":"DAILY","timeZone":"UTC","selector":{"orderBy":[{"field":"campaignId","sortOrder":"ASCENDING"}],"pagination":{"offset":0,"limit":1000}}}'
-appstore --account studio search-ads call GET /api/v5/acls
+appstore --account studio search-ads call POST /v1/campaigns/query '{"pagination":{"offset":0,"pageSize":50}}'
+appstore --account studio search-ads call POST /v1/reports/apps/campaigns/query '{"timeRange":{"start":"2026-10-01","end":"2026-10-31","timeZone":"UTC","granularity":"DAILY"},"pagination":{"offset":0,"pageSize":1000}}'
+appstore --account studio search-ads call GET /v1/acls
 ```
 
-The CLI signs in, adds `X-AP-Context: orgId=…` (not for `/api/v5/acls`) and prints Apple's JSON body. The org comes from `--org-id`, the account, `ASA_ORG_ID`, or the only org the key reaches. Reports and `…/find` queries are reads. Other `POST`, `PUT` and `DELETE` calls need `--confirm`.
+The CLI signs in, adds `X-AP-Context: adAccountId=…` (not for `/v1/acls` and `/v1/me`) and prints Apple's JSON body. The ad account comes from `--ad-account-id`, the account, `ASA_AD_ACCOUNT_ID`, or the only ad account the key reaches. `POST …/query` calls are reads. Other `POST`, `PUT`, `PATCH` and `DELETE` calls need `--confirm`.
 
-Without a config, set `ASA_CLIENT_ID`, `ASA_TEAM_ID` (defaults to the client id), `ASA_KEY_ID`, `ASA_PRIVATE_KEY` (PEM, `\n` escapes allowed) or `ASA_PRIVATE_KEY_PATH`, and `ASA_ORG_ID`. As with `ASC_*`, the env wins unless you pass `--account`.
+Apple turns off the Campaign Management API v5 on January 26, 2027. `search-ads call` refuses `/api/v5/…` paths with a message that shows the new path shape; see [Moving from v5](./docs/cli/search-ads.mdx#moving-from-v5). Configs that store a v5 `orgId` keep working: Apple carried org ids over as ad account ids.
+
+Without a config, set `ASA_CLIENT_ID`, `ASA_TEAM_ID` (defaults to the client id), `ASA_KEY_ID`, `ASA_PRIVATE_KEY` (PEM, `\n` escapes allowed) or `ASA_PRIVATE_KEY_PATH`, and `ASA_AD_ACCOUNT_ID` (`ASA_ORG_ID` is still read). As with `ASC_*`, the env wins unless you pass `--account`.
 
 On an Apple error the command exits with code 1 and prints the message on stderr. With `--json` it also prints `{"error": {"code", "status", "message", "messageCode", "field", …}}` on stdout.
 

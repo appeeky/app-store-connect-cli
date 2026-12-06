@@ -5,6 +5,14 @@ description: Release notes for the App Store Connect CLI, MCP and SDK.
 
 ## Unreleased
 
+- `search-ads` calls the Apple Ads Platform API (`https://api.ads.apple.com/v1`) with `X-AP-Context: adAccountId=…`. Apple turns off the Campaign Management API v5 on January 26, 2027
+- `search-ads call` refuses `/api/v5/…` paths and shows the new path shape. See [Moving from v5](/cli/search-ads#moving-from-v5)
+- `search-ads ad-accounts` lists the ad accounts from `/v1/acls`; `search-ads orgs` is another name for it
+- `--ad-account-id`, `ASA_AD_ACCOUNT_ID` and the `adAccountId` config field. A stored v5 `orgId`, `--org-id` and `ASA_ORG_ID` still work
+- `POST …/query` calls are reads; other `POST`, `PUT`, `PATCH` and `DELETE` calls need `--confirm`
+
+## 0.2.0
+
 - Apple Search Ads key on an account (`accounts search-ads`, or `ASA_*` env vars)
 - `search-ads call <METHOD> <path> [jsonBody]` for any Campaign Management API v5 request, and `search-ads orgs`
 - Fix: `accounts add` kept `--key-id` and `--issuer-id` instead of losing them to the global flags

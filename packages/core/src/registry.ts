@@ -16,6 +16,8 @@ import { AuthError, ValidationError } from "./errors.js";
 import {
   searchAdsCredentialsFromConfig,
   searchAdsCredentialsFromEnv,
+  searchAdsAccountFromEnv,
+  searchAdsAccountRef,
   type SearchAdsCredentials,
 } from "./searchads.js";
 
@@ -87,6 +89,9 @@ export class ClientRegistry {
     privateKeyPath?: string;
     /** Whether the account has an Apple Search Ads key (no secrets). */
     searchAds: boolean;
+    /** Ad account id for the Apple Ads Platform API (`adAccountId`, or the older `orgId`). */
+    searchAdsAdAccountId?: string;
+    /** @deprecated Same value as `searchAdsAdAccountId`. */
     searchAdsOrgId?: string;
   }> {
     const defaultId = resolveAccountId(this.config, this.preferredAccount);
@@ -103,7 +108,8 @@ export class ClientRegistry {
         isDefault: id === defaultId,
         privateKeyPath: account.privateKeyPath,
         searchAds: Boolean(account.searchAds),
-        searchAdsOrgId: account.searchAds?.orgId,
+        searchAdsAdAccountId: searchAdsAccountRef(account.searchAds),
+        searchAdsOrgId: searchAdsAccountRef(account.searchAds),
       };
     });
   }
@@ -173,7 +179,8 @@ export class ClientRegistry {
    * Apple Search Ads key, with the same precedence as the App Store Connect
    * key: a named account (`--account`) uses its `searchAds` block; otherwise
    * ASA_* env vars win; otherwise the default account's `searchAds` block.
-   * ASA_ORG_ID fills in the org when the account has none.
+   * ASA_AD_ACCOUNT_ID (or the older ASA_ORG_ID) fills in the ad account when
+   * the account has none.
    */
   searchAdsCredentials(accountId?: string): { credentials: SearchAdsCredentials; accountId?: string } {
     const named = accountId ?? this.preferredAccount;
@@ -196,8 +203,8 @@ export class ClientRegistry {
       );
     }
     const credentials = searchAdsCredentialsFromConfig(resolved, block);
-    const envOrg = this.env.ASA_ORG_ID?.trim();
-    if (!credentials.orgId && envOrg) credentials.orgId = envOrg;
+    const envAccount = searchAdsAccountFromEnv(this.env);
+    if (!credentials.adAccountId && envAccount) credentials.adAccountId = envAccount;
     return { credentials, accountId: resolved };
   }
 
