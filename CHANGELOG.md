@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 (2026-12-07)
+
+### Breaking changes
+
+- move search-ads to the Apple Ads Platform API (#3) ([9056aff](https://github.com/appeeky/app-store-connect-cli/commit/9056affea3c66ffed0a7e01002593453a0d70e98))
+
 ## 0.2.0 (2026-11-08)
 
 ### Features
