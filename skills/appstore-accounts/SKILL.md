@@ -23,12 +23,12 @@ appstore apps register 1234567890 --to studio --bundle-id com.studio.app --defau
 appstore apps registered
 ```
 
-Apple Search Ads key on the same account (EC private key from Search Ads → Account Settings → API):
+Apple Search Ads key on the same account (EC private key from Apple Ads → Account Settings → API):
 
 ```bash
-appstore accounts search-ads studio --client-id SEARCHADS.… --team-id SEARCHADS.… --key-id … --private-key-path ~/keys/searchads-private-key.pem [--org-id 1234567]
-appstore --account studio search-ads orgs
-appstore --account studio search-ads call GET '/api/v5/campaigns?limit=1000'
+appstore accounts search-ads studio --client-id SEARCHADS.… --team-id SEARCHADS.… --key-id … --private-key-path ~/keys/searchads-private-key.pem [--ad-account-id 1234567]
+appstore --account studio search-ads ad-accounts
+appstore --account studio search-ads call POST /v1/campaigns/query '{"pagination":{"offset":0,"pageSize":50}}'
 appstore accounts search-ads studio --remove
 ```
 
@@ -39,4 +39,5 @@ MCP: `appstore_list_accounts`, `appstore_register_account`, `appstore_register_a
 - Apps do not need registering to be used; `appstore apps list` reads them from Apple.
 - Store `.p8` files outside the repo; the config only keeps the path.
 - Search Ads needs the private key, never the public key that was uploaded to Apple.
-- Search Ads `POST /api/v5/reports/…` and `…/find` are reads; other `POST`, `PUT` and `DELETE` calls need `--confirm`.
+- Search Ads calls go to the Apple Ads Platform API (`/v1/…`); `/api/v5/…` paths are refused (v5 shuts down 2027-01-26).
+- Search Ads `POST …/query` calls (lists, reports) are reads; other `POST`, `PUT`, `PATCH` and `DELETE` calls need `--confirm`.

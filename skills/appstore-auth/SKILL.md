@@ -18,7 +18,7 @@ Keys come from App Store Connect → Users and Access → Integrations → App S
 
 `--account NAME` always uses that saved account.
 
-Apple Search Ads uses its own key: `ASA_CLIENT_ID`, `ASA_TEAM_ID`, `ASA_KEY_ID`, `ASA_PRIVATE_KEY_PATH` or `ASA_PRIVATE_KEY`, `ASA_ORG_ID`, or `appstore accounts search-ads NAME …` (same precedence).
+Apple Search Ads uses its own key: `ASA_CLIENT_ID`, `ASA_TEAM_ID`, `ASA_KEY_ID`, `ASA_PRIVATE_KEY_PATH` or `ASA_PRIVATE_KEY`, `ASA_AD_ACCOUNT_ID` (or the older `ASA_ORG_ID`), or `appstore accounts search-ads NAME …` (same precedence).
 
 ## Individual keys
 

@@ -1,18 +1,20 @@
 ---
 title: Apple Search Ads
-description: Keep a Search Ads API key next to the App Store Connect key and call the Campaign Management API.
+description: Keep a Search Ads API key next to the App Store Connect key and call the Apple Ads Platform API.
 ---
 
 ```bash
-appstore accounts search-ads <account> --client-id <id> --key-id <id> --private-key-path <pem> [--team-id <id>] [--org-id <id>]
+appstore accounts search-ads <account> --client-id <id> --key-id <id> --private-key-path <pem> [--team-id <id>] [--ad-account-id <id>]
 appstore accounts search-ads <account> --remove
-appstore search-ads orgs
-appstore search-ads call <METHOD> <path> [jsonBody] [--org-id <id>]
+appstore search-ads ad-accounts
+appstore search-ads call <METHOD> <path> [jsonBody] [--ad-account-id <id>]
 ```
+
+`search-ads` calls the Apple Ads Platform API at `https://api.ads.apple.com/v1`. Apple turns off the Campaign Management API v5 (`api.searchads.apple.com/api/v5`) on January 26, 2027. See [Moving from v5](#moving-from-v5).
 
 ## Create the API user
 
-1. In Apple Search Ads, invite a user with an API role (for example API Account Read Only) under Account Settings → User Management.
+1. In Apple Ads, invite a user with an API role (for example API Account Read Only) under Account Settings → User Management.
 2. Sign in as that user and open Account Settings → API.
 3. Make an EC key pair and upload the public key:
 
@@ -27,8 +29,8 @@ appstore search-ads call <METHOD> <path> [jsonBody] [--org-id <id>]
 
 ```bash
 appstore accounts search-ads studio --client-id SEARCHADS.… --team-id SEARCHADS.… --key-id … --private-key-path ~/keys/searchads-private-key.pem
-appstore --account studio search-ads orgs
-appstore accounts search-ads studio --org-id 1234567
+appstore --account studio search-ads ad-accounts
+appstore accounts search-ads studio --ad-account-id 1234567
 ```
 
 The file must be an EC private key. A public key is refused. The config keeps the path, not the key:
@@ -39,9 +41,11 @@ The file must be an EC private key. A public key is refused. The config keeps th
   "teamId": "SEARCHADS.…",
   "keyId": "…",
   "privateKeyPath": "/Users/you/keys/searchads-private-key.pem",
-  "orgId": "1234567"
+  "adAccountId": "1234567"
 }
 ```
+
+Configs from earlier versions have `orgId` instead of `adAccountId`. They keep working: Apple carried v5 org ids over as ad account ids, so `orgId` is read as the ad account id. `--org-id` still works as another name for `--ad-account-id`, and saves `adAccountId`.
 
 ## Environment
 
@@ -52,37 +56,66 @@ The file must be an EC private key. A public key is refused. The config keeps th
 | `ASA_KEY_ID` | Key id |
 | `ASA_PRIVATE_KEY` | PEM contents (`\n` escapes allowed) |
 | `ASA_PRIVATE_KEY_PATH` | Path to the PEM |
-| `ASA_ORG_ID` | Organization id |
+| `ASA_AD_ACCOUNT_ID` | Ad account id (`ASA_ORG_ID` is still read when this is unset) |
 
-The env wins over the default account. `--account` always uses that account's key. `ASA_ORG_ID` fills in the org when the account has none.
+The env wins over the default account. `--account` always uses that account's key. `ASA_AD_ACCOUNT_ID` fills in the ad account when the account has none.
 
 ## Calls
 
 ```bash
-appstore --account studio search-ads call GET '/api/v5/campaigns?limit=1000'
-appstore --account studio search-ads call GET /api/v5/campaigns/123/adgroups/456/targetingkeywords
-appstore --account studio search-ads call POST /api/v5/reports/campaigns @report.json
+appstore --account studio search-ads call POST /v1/campaigns/query '{"pagination":{"offset":0,"pageSize":50}}'
+appstore --account studio search-ads call GET /v1/campaigns/123
+appstore --account studio search-ads call POST /v1/adgroups/query '{"filters":[{"field":"campaignId","operator":"EQUALS","value":123}]}'
+appstore --account studio search-ads call POST /v1/reports/apps/campaigns/query @report.json
+appstore --account studio search-ads call GET /v1/acls
 ```
 
-- The CLI gets an access token and adds `X-AP-Context: orgId=…`. `/api/v5/acls` is sent without it.
-- The org comes from `--org-id`, then the account (or `ASA_ORG_ID`), then the only org the key reaches. With several orgs and none set, the command fails and lists them.
-- Reports and `…/find` queries are reads. Other `POST`, `PUT` and `DELETE` calls need `--confirm`; `--read-only` blocks them.
-- On success stdout is Apple's JSON body, for example `{"data": [...], "pagination": {...}, "error": null}`.
-- On failure the exit code is 1 and stderr has one line, for example `Apple Search Ads 400: endTime is invalid (field: endTime) on POST /api/v5/reports/campaigns`. With `--json`, stdout also gets:
+A report body looks like this:
+
+```json
+{
+  "timeRange": { "start": "2026-10-01", "end": "2026-10-31", "timeZone": "UTC", "granularity": "DAILY" },
+  "pagination": { "offset": 0, "pageSize": 1000 }
+}
+```
+
+- The CLI signs in with OAuth client credentials (scope `searchadsorg`, same as before) and adds `X-AP-Context: adAccountId=…`. `/v1/acls` and `/v1/me` are sent without it.
+- The ad account comes from `--ad-account-id` (sent as-is), then the account (or `ASA_AD_ACCOUNT_ID`), then the only ad account the key reaches. A stored id is checked against `/v1/acls` first: an exact ad account wins, then the only ad account under that parent org id, then the only ad account the key reaches. With several ad accounts and none set, the command fails and lists them.
+- `POST …/query` calls are reads (lists, reports, insights, recommendations). Other `POST`, `PUT`, `PATCH` and `DELETE` calls need `--confirm`; `--read-only` blocks them.
+- On success stdout is Apple's JSON body, for example `{"result": [...], "pagination": {...}}`.
+- On failure the exit code is 1 and stderr has one line, for example `Apple Ads 400: Invalid request — end is invalid (field: timeRange.end) on POST /v1/reports/apps/campaigns/query`. With `--json`, stdout also gets:
 
 ```json
 {
   "error": {
     "code": "SEARCH_ADS_ERROR",
     "status": 400,
-    "message": "Apple Search Ads 400: endTime is invalid (field: endTime) on POST /api/v5/reports/campaigns",
+    "message": "Apple Ads 400: Invalid request — end is invalid (field: timeRange.end) on POST /v1/reports/apps/campaigns/query",
     "messageCode": "INVALID_INPUT",
-    "field": "endTime",
+    "field": "timeRange.end",
     "method": "POST",
-    "path": "/api/v5/reports/campaigns",
-    "errors": [{ "messageCode": "INVALID_INPUT", "message": "endTime is invalid", "field": "endTime" }]
+    "path": "/v1/reports/apps/campaigns/query",
+    "errors": [{ "messageCode": "INVALID_INPUT", "message": "end is invalid", "field": "timeRange.end" }]
   }
 }
 ```
 
 Errors before the request (no key, bad path) use the same shape with `code` `AUTH_ERROR` or `VALIDATION_ERROR` and no `status`.
+
+## Moving from v5
+
+`search-ads call` refuses `/api/v5/…` paths, `/v5/…` paths and `https://api.searchads.apple.com` URLs. It does not rewrite them, because the Platform API changed paths and bodies, not only the host:
+
+| v5 | Platform API |
+|----|--------------|
+| `GET /api/v5/acls` | `GET /v1/acls` |
+| `GET /api/v5/me` | `GET /v1/me` |
+| `GET /api/v5/campaigns` | `POST /v1/campaigns/query` |
+| `GET /api/v5/campaigns/{id}` | `GET /v1/campaigns/{id}` |
+| `GET /api/v5/campaigns/{id}/adgroups` | `POST /v1/adgroups/query` with a `campaignId` filter |
+| `POST /api/v5/reports/campaigns` | `POST /v1/reports/apps/campaigns/query` |
+| `X-AP-Context: orgId=…` | `X-AP-Context: adAccountId=…` |
+
+Report entities are `campaigns`, `adgroups`, `ads`, `keywords` and `searchterms`. Lists use `filters`, `sorting` and `pagination` (`offset`, `pageSize`) instead of v5 `selector` objects.
+
+`search-ads orgs` is now another name for `search-ads ad-accounts`. It prints `adAccountId`, `name`, `parentOrgId` and `roles`.
